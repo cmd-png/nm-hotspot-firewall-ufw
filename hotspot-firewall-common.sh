@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared deployment facts and tagged-rule query for the hotspot firewall scripts.
-# Sourced by the dispatcher, installer and uninstaller; not executed directly.
+# Repo-local library, not executed directly (not yet sourced by the scripts).
 
 TAG="nm-hotspot-fw"
 # shellcheck disable=SC2034 # used by the scripts that source this library

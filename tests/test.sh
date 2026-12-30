@@ -24,6 +24,11 @@ if [[ " $* " == *" -S "* ]]; then
     if [[ "${UFW_CHAINS:-1}" == 0 && "$*" == *"ufw-user-"* ]]; then
         exit 1
     fi
+    case "$*" in
+        *"-t nat -S POSTROUTING"*) printf '%s\n' "${IPT_S_NAT:-}" ;;
+        *"-S ufw-user-input"*) printf '%s\n' "${IPT_S_INPUT:-}" ;;
+        *"-S ufw-user-forward"*) printf '%s\n' "${IPT_S_FORWARD:-}" ;;
+    esac
     exit 0
 fi
 exit 0
@@ -202,6 +207,31 @@ unset FAIL_MATCH
 check "failure: exits non-zero" test "$rc" -ne 0
 check "failure: warning names chain" logged 'ufw-user-forward'
 check "failure: rules installed not logged" not_logged 'rules installed'
+
+# 11. Shared library: deployment facts and tagged-rule query.
+# shellcheck source=hotspot-firewall-common.sh
+. "$BASE/hotspot-firewall-common.sh"
+check "library: tag is nm-hotspot-fw" test "$TAG" = "nm-hotspot-fw"
+check "library: state dir honors override" test "$STATE_DIR" = "$TMP/state"
+
+export IPT_S_INPUT=$'-A ufw-user-input -i wlan0 -p udp --dport 67 -m comment --comment nm-hotspot-fw -j ACCEPT\n-A ufw-user-input -s 1.2.3.4 -j ACCEPT'
+export IPT_S_FORWARD='-A ufw-user-forward -i wlan0 -o enp1s0 -s 10.42.0.0/24 -m comment --comment nm-hotspot-fw -j ACCEPT'
+export IPT_S_NAT=$'-A POSTROUTING -s 10.42.0.0/24 -o enp1s0 -m comment --comment nm-hotspot-fw -j MASQUERADE\n-A POSTROUTING -o docker0 -j MASQUERADE'
+expected=$'-A ufw-user-input -i wlan0 -p udp --dport 67 -m comment --comment nm-hotspot-fw -j ACCEPT\n-A ufw-user-forward -i wlan0 -o enp1s0 -s 10.42.0.0/24 -m comment --comment nm-hotspot-fw -j ACCEPT\n-A POSTROUTING -s 10.42.0.0/24 -o enp1s0 -m comment --comment nm-hotspot-fw -j MASQUERADE'
+check "library: query returns only tagged rules in chain order" test "$(list_tagged_rules)" = "$expected"
+
+export IPT_S_INPUT='-A ufw-user-input -s 1.2.3.4 -j ACCEPT'
+export IPT_S_FORWARD=''
+export IPT_S_NAT='-A POSTROUTING -o docker0 -j MASQUERADE'
+check "library: query is empty when nothing is tagged" test -z "$(list_tagged_rules)"
+
+export UFW_CHAINS=0
+export IPT_S_INPUT='-A ufw-user-input -m comment --comment nm-hotspot-fw -j ACCEPT'
+export IPT_S_NAT='-A POSTROUTING -m comment --comment nm-hotspot-fw -j MASQUERADE'
+rc=0
+got=$(list_tagged_rules) || rc=$?
+unset UFW_CHAINS
+check "library: failed chain probe is silent, other chains still listed" test "$rc" -eq 0 -a "$got" = '-A POSTROUTING -m comment --comment nm-hotspot-fw -j MASQUERADE'
 
 if [ "${DEBUG:-0}" = 1 ]; then
     echo "--- state ---"

@@ -5,7 +5,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
 
-files=(90-hotspot-firewall install.sh uninstall.sh tests/test.sh check.sh hotspot-firewall-common.sh)
+files=(90-hotspot-firewall *.sh tests/*.sh .githooks/pre-commit)
 
 if ! command -v shellcheck >/dev/null 2>&1; then
     echo "ERROR: shellcheck is not installed." >&2

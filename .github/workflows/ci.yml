@@ -18,14 +18,5 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq shellcheck
 
-      - name: ShellCheck
-        run: shellcheck 90-hotspot-firewall install.sh uninstall.sh tests/test.sh check.sh hotspot-firewall-common.sh
-
-      - name: Bash syntax check
-        run: |
-          for f in 90-hotspot-firewall install.sh uninstall.sh tests/test.sh check.sh hotspot-firewall-common.sh; do
-            bash -n "$f"
-          done
-
-      - name: Unit tests
-        run: ./tests/test.sh
+      - name: Checks (shellcheck, bash -n, tests)
+        run: ./check.sh

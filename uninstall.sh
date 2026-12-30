@@ -30,11 +30,11 @@ fi
 if command -v iptables >/dev/null 2>&1; then
     leftover=0
     for spec in "ufw-user-input" "ufw-user-forward"; do
-        if iptables -w -S "$spec" 2>/dev/null | grep -Fq -- "$TAG"; then
+        if iptables -w -S "$spec" 2>/dev/null | grep -F -- "$TAG" >/dev/null; then
             leftover=1
         fi
     done
-    if iptables -w -t nat -S POSTROUTING 2>/dev/null | grep -Fq -- "$TAG"; then
+    if iptables -w -t nat -S POSTROUTING 2>/dev/null | grep -F -- "$TAG" >/dev/null; then
         leftover=1
     fi
     if [ "$leftover" -eq 1 ]; then

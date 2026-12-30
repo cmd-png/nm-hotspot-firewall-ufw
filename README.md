@@ -127,6 +127,7 @@ This removes the dispatcher script, cleans tagged runtime rules and `/run/nm-hot
 | `install.sh` | Installs/upgrades the dispatcher and applies the current state |
 | `uninstall.sh` | Removes the dispatcher and its runtime rules |
 | `tests/test.sh` | Mock-based regression tests; no root or real NetworkManager required |
+| `check.sh` | Runs the CI checks locally (ShellCheck, syntax checks, tests) |
 | `.github/workflows/ci.yml` | ShellCheck, syntax checks, and unit tests |
 
 ### Known limitations
@@ -273,6 +274,7 @@ sudo ./uninstall.sh
 | `install.sh` | 安装/升级 dispatcher 并立即按当前状态应用 |
 | `uninstall.sh` | 移除 dispatcher 及其运行时规则 |
 | `tests/test.sh` | 基于 mock 的回归测试，不需要 root 或真实 NetworkManager |
+| `check.sh` | 本地运行与 CI 相同的检查（ShellCheck、语法检查、测试） |
 | `.github/workflows/ci.yml` | ShellCheck、语法检查和单元测试 |
 
 ### 已知限制

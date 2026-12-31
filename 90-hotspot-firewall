@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Dynamically manage UFW rules for NetworkManager Wi-Fi hotspots.
 #
-# Installed as /etc/NetworkManager/dispatcher.d/90-hotspot-firewall.
+# Installed as /etc/NetworkManager/dispatcher.d/90-hotspot-firewall, next to
+# its shared library hotspot-firewall-common.sh.
 # Rules are inserted into the live UFW chains with a private comment tag and
 # removed again when the hotspot goes down. They are never written into the
 # persistent UFW configuration files.
@@ -10,8 +11,15 @@
 
 set -u
 
-TAG="nm-hotspot-fw"
-STATE_DIR="${NM_HOTSPOT_STATE_DIR:-/run/nm-hotspot-firewall}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+LIBRARY="$SCRIPT_DIR/hotspot-firewall-common.sh"
+if [ ! -r "$LIBRARY" ]; then
+    echo "ERROR: shared library is missing or unreadable: $LIBRARY" >&2
+    exit 1
+fi
+# shellcheck source=hotspot-firewall-common.sh
+. "$LIBRARY"
+
 STATE_FILE="$STATE_DIR/state"
 EVENT_IFACE="${1:-}"
 ACTION="${2:-}"

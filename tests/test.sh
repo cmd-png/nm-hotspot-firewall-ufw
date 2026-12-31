@@ -233,6 +233,28 @@ got=$(list_tagged_rules) || rc=$?
 unset UFW_CHAINS
 check "library: failed chain probe is silent, other chains still listed" test "$rc" -eq 0 -a "$got" = '-A POSTROUTING -m comment --comment nm-hotspot-fw -j MASQUERADE'
 
+# 12. Missing sibling library: fail before touching iptables or logs.
+mkdir -p "$TMP/missing-lib"
+cp "$SCRIPT" "$TMP/missing-lib/90-hotspot-firewall"
+: >"$IPT_LOG"
+: >"$LOGGER_LOG"
+missing_err="$TMP/missing-lib.stderr"
+: >"$missing_err"
+rc=0
+"$TMP/missing-lib/90-hotspot-firewall" wlan0 up 2>"$missing_err" || rc=$?
+check "missing library: exits 1" test "$rc" -eq 1
+check "missing library: stderr names missing library" grep -Fq "ERROR: shared library is missing or unreadable: $TMP/missing-lib/hotspot-firewall-common.sh" "$missing_err"
+check "missing library: no iptables calls" test ! -s "$IPT_LOG"
+check "missing library: no logger calls" test ! -s "$LOGGER_LOG"
+
+# 13. Installed layout: load the sibling library from the dispatcher directory,
+# independent of the caller's current working directory.
+mkdir -p "$TMP/installed" "$TMP/elsewhere"
+cp "$SCRIPT" "$BASE/hotspot-firewall-common.sh" "$TMP/installed/"
+: >"$IPT_LOG"
+(cd "$TMP/elsewhere" && "$TMP/installed/90-hotspot-firewall" wlan0 up)
+check "installed layout: rules installed from other cwd" has '-I ufw-user-input 1 -i wlan0 -p udp --dport 67'
+
 if [ "${DEBUG:-0}" = 1 ]; then
     echo "--- state ---"
     cat "$TMP/state/state" 2>/dev/null || true

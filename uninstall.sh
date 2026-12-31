@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Remove the dynamic hotspot firewall dispatcher and its runtime rules.
+# Remove the dynamic hotspot firewall dispatcher, shared library and runtime rules.
 
 set -euo pipefail
 
@@ -8,15 +8,23 @@ if [ "${EUID:-$(id -u)}" -ne 0 ]; then
     exit 1
 fi
 
+HERE="$(cd "$(dirname "$0")" && pwd)"
+LIB_SOURCE="$HERE/hotspot-firewall-common.sh"
+if [ ! -r "$LIB_SOURCE" ]; then
+    echo "ERROR: shared library is missing or unreadable: $LIB_SOURCE" >&2
+    exit 1
+fi
+# shellcheck source=hotspot-firewall-common.sh
+. "$LIB_SOURCE"
+
 TARGET="/etc/NetworkManager/dispatcher.d/90-hotspot-firewall"
-STATE_DIR="/run/nm-hotspot-firewall"
-TAG="nm-hotspot-fw"
+LIB_TARGET="/etc/NetworkManager/dispatcher.d/hotspot-firewall-common.sh"
 
 if [ -x "$TARGET" ]; then
     "$TARGET" --cleanup || true
 fi
 
-rm -f "$TARGET" "$TARGET.new"
+rm -f "$TARGET" "$TARGET.new" "$LIB_TARGET" "$LIB_TARGET.new"
 rm -rf -- "${STATE_DIR:?}"
 
 # Reloading UFW guarantees that no tagged runtime rules remain in the live
@@ -28,16 +36,7 @@ if command -v ufw >/dev/null 2>&1 && command -v iptables >/dev/null 2>&1; then
 fi
 
 if command -v iptables >/dev/null 2>&1; then
-    leftover=0
-    for spec in "ufw-user-input" "ufw-user-forward"; do
-        if iptables -w -S "$spec" 2>/dev/null | grep -F -- "$TAG" >/dev/null; then
-            leftover=1
-        fi
-    done
-    if iptables -w -t nat -S POSTROUTING 2>/dev/null | grep -F -- "$TAG" >/dev/null; then
-        leftover=1
-    fi
-    if [ "$leftover" -eq 1 ]; then
+    if [ -n "$(list_tagged_rules)" ]; then
         echo "WARNING: tagged rules are still present; run 'sudo ufw reload' and check manually." >&2
         exit 1
     fi

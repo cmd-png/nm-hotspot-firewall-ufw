@@ -55,14 +55,15 @@ Clone or download this repository, then run from the repository root:
 sudo ./install.sh
 ```
 
-The installer only installs or upgrades the dispatcher script. It does **not** delete or rewrite existing UFW rules. If UFW is disabled or its iptables chains are missing, it installs the script with a warning; the script does nothing until UFW is active.
+The installer only installs or upgrades the dispatcher script and its shared library. It does **not** delete or rewrite existing UFW rules. If UFW is disabled or its iptables chains are missing, it installs the script with a warning; the script does nothing until UFW is active.
 
 If you previously added manual rules for the hotspot, remove them yourself before using this tool. Otherwise those permanent rules will keep applying when the hotspot is off.
 
-Installed path:
+Installed paths:
 
 ```text
 /etc/NetworkManager/dispatcher.d/90-hotspot-firewall
+/etc/NetworkManager/dispatcher.d/hotspot-firewall-common.sh
 ```
 
 ### Verify
@@ -117,15 +118,16 @@ grep -n nm-hotspot-fw /etc/ufw/user.rules /etc/ufw/before.rules || echo "persist
 sudo ./uninstall.sh
 ```
 
-This removes the dispatcher script, cleans tagged runtime rules and `/run/nm-hotspot-firewall`, and reloads UFW when its iptables chains are present.
+This removes the dispatcher script and its shared library, cleans tagged runtime rules and `/run/nm-hotspot-firewall`, and reloads UFW when its iptables chains are present.
 
 ### Files
 
 | File | Purpose |
 | --- | --- |
 | `90-hotspot-firewall` | Dispatcher script installed into `/etc/NetworkManager/dispatcher.d/` |
-| `install.sh` | Installs/upgrades the dispatcher and applies the current state |
-| `uninstall.sh` | Removes the dispatcher and its runtime rules |
+| `hotspot-firewall-common.sh` | Shared deployment facts and tagged-rule query installed beside the dispatcher |
+| `install.sh` | Installs/upgrades the dispatcher and shared library and applies the current state |
+| `uninstall.sh` | Removes the dispatcher, shared library and runtime rules |
 | `tests/test.sh` | Mock-based regression tests; no root or real NetworkManager required |
 | `check.sh` | Runs the CI checks locally (ShellCheck, syntax checks, tests) |
 | `.github/workflows/ci.yml` | ShellCheck, syntax checks, and unit tests |
@@ -202,7 +204,7 @@ MIT. See [LICENSE](LICENSE).
 sudo ./install.sh
 ```
 
-安装脚本只安装或升级 dispatcher 脚本，**不会删除或改写已有的 UFW 规则**。如果 UFW 未启用或找不到 `ufw-user-*` 链，安装会给出警告并继续；UFW 启用之前脚本不会执行任何操作。
+安装脚本只安装或升级 dispatcher 脚本及其共享库，**不会删除或改写已有的 UFW 规则**。如果 UFW 未启用或找不到 `ufw-user-*` 链，安装会给出警告并继续；UFW 启用之前脚本不会执行任何操作。
 
 如果你之前为热点手工添加过永久规则，请先自行删除，否则热点关闭后那些规则仍然生效。
 
@@ -210,6 +212,7 @@ sudo ./install.sh
 
 ```text
 /etc/NetworkManager/dispatcher.d/90-hotspot-firewall
+/etc/NetworkManager/dispatcher.d/hotspot-firewall-common.sh
 ```
 
 ### 验证
@@ -264,15 +267,16 @@ grep -n nm-hotspot-fw /etc/ufw/user.rules /etc/ufw/before.rules || echo "persist
 sudo ./uninstall.sh
 ```
 
-卸载会移除 dispatcher 脚本、清理带标记的运行时规则和 `/run/nm-hotspot-firewall`，并在 UFW 链存在时重新加载 UFW。
+卸载会移除 dispatcher 脚本及其共享库、清理带标记的运行时规则和 `/run/nm-hotspot-firewall`，并在 UFW 链存在时重新加载 UFW。
 
 ### 文件说明
 
 | 文件 | 作用 |
 | --- | --- |
 | `90-hotspot-firewall` | 安装到 `/etc/NetworkManager/dispatcher.d/` 的 dispatcher 脚本 |
-| `install.sh` | 安装/升级 dispatcher 并立即按当前状态应用 |
-| `uninstall.sh` | 移除 dispatcher 及其运行时规则 |
+| `hotspot-firewall-common.sh` | 与 dispatcher 一起安装的共享部署事实和带标记规则查询 |
+| `install.sh` | 安装/升级 dispatcher 和共享库并立即按当前状态应用 |
+| `uninstall.sh` | 移除 dispatcher、共享库及其运行时规则 |
 | `tests/test.sh` | 基于 mock 的回归测试，不需要 root 或真实 NetworkManager |
 | `check.sh` | 本地运行与 CI 相同的检查（ShellCheck、语法检查、测试） |
 | `.github/workflows/ci.yml` | ShellCheck、语法检查和单元测试 |

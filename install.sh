@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Install the dynamic hotspot firewall dispatcher for NetworkManager + UFW.
 #
-# This script only installs (or upgrades) the dispatcher script. It does not
-# delete or rewrite existing UFW rules.
+# This script only installs (or upgrades) the dispatcher and its shared
+# library. It does not delete or rewrite existing UFW rules.
 
 set -euo pipefail
 
@@ -13,8 +13,16 @@ fi
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="$HERE/90-hotspot-firewall"
+LIB_SOURCE="$HERE/hotspot-firewall-common.sh"
 TARGET="/etc/NetworkManager/dispatcher.d/90-hotspot-firewall"
-TAG="nm-hotspot-fw"
+LIB_TARGET="/etc/NetworkManager/dispatcher.d/hotspot-firewall-common.sh"
+
+if [ ! -r "$LIB_SOURCE" ]; then
+    echo "ERROR: shared library is missing or unreadable: $LIB_SOURCE" >&2
+    exit 1
+fi
+# shellcheck source=hotspot-firewall-common.sh
+. "$LIB_SOURCE"
 
 for cmd in bash nmcli ip iptables logger ufw install; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -34,6 +42,7 @@ if [ "$(nmcli -t -f RUNNING general 2>/dev/null || true)" != "running" ]; then
 fi
 
 bash -n "$SOURCE"
+bash -n "$LIB_SOURCE"
 
 if ! iptables -w -S ufw-user-input >/dev/null 2>&1 ||
    ! iptables -w -S ufw-user-forward >/dev/null 2>&1; then
@@ -43,8 +52,12 @@ if ! iptables -w -S ufw-user-input >/dev/null 2>&1 ||
     echo "         UFW is active with its ufw-user-* chains."
 fi
 
-# Install atomically: no partial script for the dispatcher to execute.
+# Install atomically: no partial script for the dispatcher to execute. The
+# library is replaced before the dispatcher so a new dispatcher always finds
+# its matching sibling library.
+install -o root -g root -m 644 "$LIB_SOURCE" "$LIB_TARGET.new"
 install -o root -g root -m 755 "$SOURCE" "$TARGET.new"
+mv -f "$LIB_TARGET.new" "$LIB_TARGET"
 mv -f "$TARGET.new" "$TARGET"
 echo "Installed $TARGET"
 
@@ -56,17 +69,10 @@ fi
 
 echo
 echo "Current dynamic rules (tag: $TAG):"
-found=0
-for spec in "ufw-user-input" "ufw-user-forward"; do
-    if iptables -w -S "$spec" 2>/dev/null | grep -F -- "$TAG"; then
-        found=1
-    fi
-done
-if iptables -w -t nat -S POSTROUTING 2>/dev/null | grep -F -- "$TAG"; then
-    found=1
-fi
-
-if [ "$found" -eq 0 ]; then
+rules="$(list_tagged_rules)"
+if [ -n "$rules" ]; then
+    printf '%s\n' "$rules"
+else
     echo "(none - no active shared-mode Wi-Fi hotspot)"
 fi
 

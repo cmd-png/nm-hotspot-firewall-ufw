@@ -6,7 +6,9 @@
 
 set -euo pipefail
 
-if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+# NM_HOTSPOT_DISPATCHER_DIR is an internal test seam: when set, installation
+# targets that directory, skips the root check and keeps the caller's ownership.
+if [ -z "${NM_HOTSPOT_DISPATCHER_DIR:-}" ] && [ "${EUID:-$(id -u)}" -ne 0 ]; then
     echo "This installer must be run as root: sudo $0" >&2
     exit 1
 fi
@@ -21,8 +23,9 @@ fi
 . "$LIBRARY"
 
 SOURCE="$SCRIPT_DIR/90-hotspot-firewall"
-TARGET="/etc/NetworkManager/dispatcher.d/90-hotspot-firewall"
-LIB_TARGET="/etc/NetworkManager/dispatcher.d/hotspot-firewall-common.sh"
+DISPATCHER_DIR="${NM_HOTSPOT_DISPATCHER_DIR:-/etc/NetworkManager/dispatcher.d}"
+TARGET="$DISPATCHER_DIR/90-hotspot-firewall"
+LIB_TARGET="$DISPATCHER_DIR/hotspot-firewall-common.sh"
 
 for cmd in bash nmcli ip iptables logger ufw install; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -31,8 +34,8 @@ for cmd in bash nmcli ip iptables logger ufw install; do
     fi
 done
 
-if [ ! -d /etc/NetworkManager/dispatcher.d ]; then
-    echo "ERROR: /etc/NetworkManager/dispatcher.d does not exist. Is NetworkManager installed?" >&2
+if [ ! -d "$DISPATCHER_DIR" ]; then
+    echo "ERROR: $DISPATCHER_DIR does not exist. Is NetworkManager installed?" >&2
     exit 1
 fi
 
@@ -55,7 +58,11 @@ fi
 
 stage_install() {
     local src="$1" dest="$2" mode="$3"
-    install -o root -g root -m "$mode" "$src" "$dest.new"
+    if [ -n "${NM_HOTSPOT_DISPATCHER_DIR:-}" ]; then
+        install -m "$mode" "$src" "$dest.new"
+    else
+        install -o root -g root -m "$mode" "$src" "$dest.new"
+    fi
 }
 
 publish_install() {

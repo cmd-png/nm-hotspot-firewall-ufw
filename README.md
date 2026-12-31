@@ -147,6 +147,13 @@ This removes the dispatcher script and its shared library, cleans tagged runtime
 
 The suite mocks `nmcli`, `ip`, `iptables`, and `logger`. It covers hotspot start, shutdown, upstream changes, TUN preference, no-upstream mode, UFW-disabled mode, and explicit cleanup.
 
+It also executes `install.sh` and `uninstall.sh` against temporary directories using two test-only environment overrides:
+
+- `NM_HOTSPOT_DISPATCHER_DIR` relocates the installed dispatcher directory; when set, the scripts skip the root check and do not set `root:root` ownership.
+- `NM_HOTSPOT_STATE_DIR` relocates the state directory.
+
+Normal installs and uninstalls do not need either variable.
+
 ### License
 
 MIT. See [LICENSE](LICENSE).
@@ -295,6 +302,13 @@ sudo ./uninstall.sh
 ```
 
 测试通过 mock `nmcli`、`ip`、`iptables` 和 `logger` 运行，覆盖热点开启、关闭、上游变化、优先物理网卡而非 TUN、无上游、UFW 未启用以及显式清理等场景。
+
+测试还会使用两个仅用于测试的环境变量，在临时目录中直接执行 `install.sh` 和 `uninstall.sh`：
+
+- `NM_HOTSPOT_DISPATCHER_DIR`：重定位安装目录；设置后会跳过 root 检查，安装文件也不设为 `root:root` 属主。
+- `NM_HOTSPOT_STATE_DIR`：重定位状态目录。
+
+正常安装和卸载不需要设置这两个变量。
 
 ### 许可证
 

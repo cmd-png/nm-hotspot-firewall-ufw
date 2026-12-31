@@ -3,7 +3,9 @@
 
 set -euo pipefail
 
-if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+# NM_HOTSPOT_DISPATCHER_DIR is an internal test seam: when set, uninstallation
+# targets that directory and skips the root check.
+if [ -z "${NM_HOTSPOT_DISPATCHER_DIR:-}" ] && [ "${EUID:-$(id -u)}" -ne 0 ]; then
     echo "This uninstaller must be run as root: sudo $0" >&2
     exit 1
 fi
@@ -17,8 +19,9 @@ fi
 # shellcheck source=hotspot-firewall-common.sh
 . "$LIBRARY"
 
-TARGET="/etc/NetworkManager/dispatcher.d/90-hotspot-firewall"
-LIB_TARGET="/etc/NetworkManager/dispatcher.d/hotspot-firewall-common.sh"
+DISPATCHER_DIR="${NM_HOTSPOT_DISPATCHER_DIR:-/etc/NetworkManager/dispatcher.d}"
+TARGET="$DISPATCHER_DIR/90-hotspot-firewall"
+LIB_TARGET="$DISPATCHER_DIR/hotspot-firewall-common.sh"
 
 if [ -x "$TARGET" ]; then
     "$TARGET" --cleanup || true

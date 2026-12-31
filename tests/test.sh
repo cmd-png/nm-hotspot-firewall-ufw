@@ -134,6 +134,8 @@ not_logged() { ! grep -Fq -- "$1" "$LOGGER_LOG"; }
 reset_logs() {
     : >"$IPT_LOG"
     : >"$LOGGER_LOG"
+    : >"$UFW_LOG"
+    : >"$JOURNAL_LOG"
 }
 copy_dispatcher() {
     local dest="$1"
@@ -149,6 +151,12 @@ new_site() {
     rm -rf "$SITE"
     DISPATCHER_DIR="$SITE/etc/NetworkManager/dispatcher.d"
     mkdir -p "$DISPATCHER_DIR" "$SITE/state"
+}
+run_install() {
+    NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" "$BASE/install.sh"
+}
+run_uninstall() {
+    NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" "$BASE/uninstall.sh"
 }
 
 # 1. Hotspot up: five inserts, upstream chosen, state written.
@@ -312,17 +320,14 @@ check "installed layout: rules installed from other cwd" has '-I ufw-user-input 
 
 # 14. install.sh: custom dispatcher dir executes rootlessly and installs both files.
 new_site "install-ok"
-unset UFW_CHAINS IPT_S_INPUT IPT_S_FORWARD IPT_S_NAT FAIL_MATCH MV_FAIL_MATCH EXPECT_LIB_NEW EXPECT_TARGET_NEW MV_STAGE_CHECK
+unset UFW_CHAINS IPT_S_INPUT IPT_S_FORWARD IPT_S_NAT FAIL_MATCH MV_FAIL_MATCH EXPECT_LIB_NEW EXPECT_TARGET_NEW
 export NM_RUNNING=running
 export ACTIVE_CONNS=""
 export DEVICES=""
 export DEFAULTS=""
-: >"$IPT_LOG"
-: >"$LOGGER_LOG"
-: >"$UFW_LOG"
-: >"$JOURNAL_LOG"
+reset_logs
 install_out="$TMP/install-ok.out"
-NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" "$BASE/install.sh" >"$install_out" 2>&1
+run_install >"$install_out" 2>&1
 check "install: dispatcher installed 755" test "$(stat -c '%a' "$DISPATCHER_DIR/90-hotspot-firewall")" = 755
 check "install: shared library installed 644" test "$(stat -c '%a' "$DISPATCHER_DIR/hotspot-firewall-common.sh")" = 644
 check "install: dispatcher content matches source" cmp -s "$BASE/90-hotspot-firewall" "$DISPATCHER_DIR/90-hotspot-firewall"
@@ -332,20 +337,17 @@ check "install: reports resolved target path" grep -Fq "Installed $DISPATCHER_DI
 # 15. install.sh: stage both files, publish library before dispatcher, reconcile.
 new_site "install-order"
 export MV_LOG="$TMP/mv-order.log"
-export MV_STAGE_CHECK=1
 export EXPECT_LIB_NEW="$DISPATCHER_DIR/hotspot-firewall-common.sh.new"
 export EXPECT_TARGET_NEW="$DISPATCHER_DIR/90-hotspot-firewall.new"
 : >"$MV_LOG"
-: >"$IPT_LOG"
-: >"$LOGGER_LOG"
-: >"$JOURNAL_LOG"
+reset_logs
 export ACTIVE_CONNS=$'hotspot-uuid:802-11-wireless:wlan0\neth-uuid:802-3-ethernet:enp0s20f0u1'
 export DEVICES=$'wlan0:wifi:connected\nenp0s20f0u1:ethernet:connected'
 export DEFAULTS='default via 192.168.1.1 dev enp0s20f0u1 proto dhcp metric 100'
 export IPT_S_INPUT='-A ufw-user-input -m comment --comment nm-hotspot-fw -j ACCEPT'
 install_order_out="$TMP/install-order.out"
-NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" "$BASE/install.sh" >"$install_order_out" 2>&1
-unset MV_STAGE_CHECK EXPECT_LIB_NEW EXPECT_TARGET_NEW
+run_install >"$install_order_out" 2>&1
+unset EXPECT_LIB_NEW EXPECT_TARGET_NEW
 unset IPT_S_INPUT
 export MV_LOG=""
 order_expected="$TMP/mv-order.expected"
@@ -366,12 +368,11 @@ printf 'old dispatcher\n' >"$DISPATCHER_DIR/90-hotspot-firewall"
 printf 'old library\n' >"$DISPATCHER_DIR/hotspot-firewall-common.sh"
 chmod 755 "$DISPATCHER_DIR/90-hotspot-firewall"
 chmod 644 "$DISPATCHER_DIR/hotspot-firewall-common.sh"
-: >"$IPT_LOG"
+reset_logs
 install_fail_out="$TMP/install-fail.out"
 rc=0
-NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" \
-    MV_FAIL_MATCH="$DISPATCHER_DIR/90-hotspot-firewall" \
-    "$BASE/install.sh" >"$install_fail_out" 2>&1 || rc=$?
+MV_FAIL_MATCH="$DISPATCHER_DIR/90-hotspot-firewall" \
+    run_install >"$install_fail_out" 2>&1 || rc=$?
 check "install mid-publish failure: exits non-zero" test "$rc" -ne 0
 check "install mid-publish failure: old dispatcher kept" grep -qx 'old dispatcher' "$DISPATCHER_DIR/90-hotspot-firewall"
 check "install mid-publish failure: library already published" cmp -s "$BASE/hotspot-firewall-common.sh" "$DISPATCHER_DIR/hotspot-firewall-common.sh"
@@ -382,31 +383,27 @@ check "install mid-publish failure: reconcile did not run" not_has '-I '
 # 17. install.sh: preflight error paths.
 new_site "install-no-dir"
 rmdir "$DISPATCHER_DIR"
-: >"$IPT_LOG"
-: >"$LOGGER_LOG"
+reset_logs
 err="$TMP/install-no-dir.err"
 rc=0
-NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" \
-    "$BASE/install.sh" >/dev/null 2>"$err" || rc=$?
+run_install >/dev/null 2>"$err" || rc=$?
 check "install missing dir: exits 1" test "$rc" -eq 1
 check "install missing dir: stderr names resolved dir" grep -Fq "ERROR: $DISPATCHER_DIR does not exist. Is NetworkManager installed?" "$err"
 check "install missing dir: no iptables calls" test ! -s "$IPT_LOG"
 
 new_site "install-nm-stopped"
-: >"$IPT_LOG"
+reset_logs
 err="$TMP/install-nm-stopped.err"
 rc=0
-NM_RUNNING=stopped NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" \
-    "$BASE/install.sh" >/dev/null 2>"$err" || rc=$?
+NM_RUNNING=stopped run_install >/dev/null 2>"$err" || rc=$?
 check "install nm stopped: exits 1" test "$rc" -eq 1
 check "install nm stopped: stderr explains" grep -Fq "ERROR: NetworkManager does not appear to be running." "$err"
 check "install nm stopped: no files installed" test ! -e "$DISPATCHER_DIR/90-hotspot-firewall"
 
 new_site "install-no-ufw"
-: >"$IPT_LOG"
+reset_logs
 out="$TMP/install-no-ufw.out"
-NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" UFW_CHAINS=0 \
-    "$BASE/install.sh" >"$out" 2>&1
+UFW_CHAINS=0 run_install >"$out" 2>&1
 check "install no ufw: warns and exits 0" grep -Fq "WARNING: UFW iptables chains were not found." "$out"
 check "install no ufw: still installs dispatcher" test -x "$DISPATCHER_DIR/90-hotspot-firewall"
 check "install no ufw: still installs library" test -f "$DISPATCHER_DIR/hotspot-firewall-common.sh"
@@ -414,8 +411,7 @@ check "install no ufw: still installs library" test -f "$DISPATCHER_DIR/hotspot-
 new_site "install-missing-lib"
 mkdir -p "$TMP/install-missing-lib"
 cp "$BASE/install.sh" "$TMP/install-missing-lib/install.sh"
-: >"$IPT_LOG"
-: >"$LOGGER_LOG"
+reset_logs
 err="$TMP/install-missing-lib.err"
 rc=0
 NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" \
@@ -430,7 +426,7 @@ check "install missing library: no logger calls" test ! -s "$LOGGER_LOG"
 new_site "uninstall-ok"
 export CLEANUP_LOG="$TMP/uninstall-cleanup.log"
 : >"$CLEANUP_LOG"
-: >"$UFW_LOG"
+reset_logs
 cat >"$DISPATCHER_DIR/90-hotspot-firewall" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$CLEANUP_LOG"
@@ -441,8 +437,7 @@ printf 'stale target\n' >"$DISPATCHER_DIR/90-hotspot-firewall.new"
 printf 'stale library\n' >"$DISPATCHER_DIR/hotspot-firewall-common.sh.new"
 printf 'state\n' >"$SITE/state/state"
 uninstall_out="$TMP/uninstall-ok.out"
-NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" \
-    "$BASE/uninstall.sh" >"$uninstall_out" 2>&1
+run_uninstall >"$uninstall_out" 2>&1
 check "uninstall: reports resolved target path" grep -Fq "Removed $DISPATCHER_DIR/90-hotspot-firewall and dynamic hotspot firewall rules." "$uninstall_out"
 check "uninstall: removes dispatcher and library" test ! -e "$DISPATCHER_DIR/90-hotspot-firewall" -a ! -e "$DISPATCHER_DIR/hotspot-firewall-common.sh"
 check "uninstall: removes .new staging files" test ! -e "$DISPATCHER_DIR/90-hotspot-firewall.new" -a ! -e "$DISPATCHER_DIR/hotspot-firewall-common.sh.new"
@@ -452,22 +447,20 @@ check "uninstall: reloads ufw when chains exist" grep -Fqx -- 'reload' "$UFW_LOG
 
 # 19. uninstall.sh: no UFW reload when its chains are missing.
 new_site "uninstall-no-ufw"
-: >"$UFW_LOG"
+reset_logs
 printf 'state\n' >"$SITE/state/state"
-NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" UFW_CHAINS=0 \
-    "$BASE/uninstall.sh" >/dev/null 2>&1
+UFW_CHAINS=0 run_uninstall >/dev/null 2>&1
 check "uninstall no ufw: does not reload ufw" test ! -s "$UFW_LOG"
 check "uninstall no ufw: still removes state dir" test ! -e "$SITE/state"
 
 # 20. uninstall.sh: remaining tagged rules warn and exit non-zero.
 new_site "uninstall-residual"
-: >"$UFW_LOG"
+reset_logs
 printf 'library\n' >"$DISPATCHER_DIR/hotspot-firewall-common.sh"
 export IPT_S_INPUT='-A ufw-user-input -m comment --comment nm-hotspot-fw -j ACCEPT'
 err="$TMP/uninstall-residual.err"
 rc=0
-NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" \
-    "$BASE/uninstall.sh" >/dev/null 2>"$err" || rc=$?
+run_uninstall >/dev/null 2>"$err" || rc=$?
 unset IPT_S_INPUT
 check "uninstall residual rules: exits 1" test "$rc" -eq 1
 check "uninstall residual rules: stderr warns" grep -Fq "WARNING: tagged rules are still present; run 'sudo ufw reload' and check manually." "$err"
@@ -480,7 +473,7 @@ mkdir -p "$TMP/uninstall-missing-lib"
 cp "$BASE/uninstall.sh" "$TMP/uninstall-missing-lib/uninstall.sh"
 printf 'keep me\n' >"$DISPATCHER_DIR/90-hotspot-firewall"
 printf 'state\n' >"$SITE/state/state"
-: >"$UFW_LOG"
+reset_logs
 err="$TMP/uninstall-missing-lib.err"
 rc=0
 NM_HOTSPOT_DISPATCHER_DIR="$DISPATCHER_DIR" NM_HOTSPOT_STATE_DIR="$SITE/state" \
@@ -510,6 +503,12 @@ if [ "${EUID:-$(id -u)}" -ne 0 ]; then
     env -u NM_HOTSPOT_DISPATCHER_DIR "$BASE/uninstall.sh" >/dev/null 2>"$err" || rc=$?
     check "default uninstall: requires root" test "$rc" -eq 1
     check "default uninstall: root message unchanged" grep -Fq "This uninstaller must be run as root: sudo $BASE/uninstall.sh" "$err"
+
+    err="$TMP/empty-uninstall-root.err"
+    rc=0
+    NM_HOTSPOT_DISPATCHER_DIR="" "$BASE/uninstall.sh" >/dev/null 2>"$err" || rc=$?
+    check "empty uninstall override: treated as unset" test "$rc" -eq 1
+    check "empty uninstall override: root message" grep -Fq "This uninstaller must be run as root: sudo $BASE/uninstall.sh" "$err"
 else
     echo "SKIP: default-path root check (running as root)"
 fi

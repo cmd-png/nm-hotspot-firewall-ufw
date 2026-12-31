@@ -11,18 +11,18 @@ if [ "${EUID:-$(id -u)}" -ne 0 ]; then
     exit 1
 fi
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
-SOURCE="$HERE/90-hotspot-firewall"
-LIB_SOURCE="$HERE/hotspot-firewall-common.sh"
-TARGET="/etc/NetworkManager/dispatcher.d/90-hotspot-firewall"
-LIB_TARGET="/etc/NetworkManager/dispatcher.d/hotspot-firewall-common.sh"
-
-if [ ! -r "$LIB_SOURCE" ]; then
-    echo "ERROR: shared library is missing or unreadable: $LIB_SOURCE" >&2
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+LIBRARY="$SCRIPT_DIR/hotspot-firewall-common.sh"
+if [ ! -r "$LIBRARY" ]; then
+    echo "ERROR: shared library is missing or unreadable: $LIBRARY" >&2
     exit 1
 fi
 # shellcheck source=hotspot-firewall-common.sh
-. "$LIB_SOURCE"
+. "$LIBRARY"
+
+SOURCE="$SCRIPT_DIR/90-hotspot-firewall"
+TARGET="/etc/NetworkManager/dispatcher.d/90-hotspot-firewall"
+LIB_TARGET="/etc/NetworkManager/dispatcher.d/hotspot-firewall-common.sh"
 
 for cmd in bash nmcli ip iptables logger ufw install; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -41,8 +41,9 @@ if [ "$(nmcli -t -f RUNNING general 2>/dev/null || true)" != "running" ]; then
     exit 1
 fi
 
-bash -n "$SOURCE"
-bash -n "$LIB_SOURCE"
+for script in "$SOURCE" "$LIBRARY"; do
+    bash -n "$script"
+done
 
 if ! iptables -w -S ufw-user-input >/dev/null 2>&1 ||
    ! iptables -w -S ufw-user-forward >/dev/null 2>&1; then
@@ -52,13 +53,22 @@ if ! iptables -w -S ufw-user-input >/dev/null 2>&1 ||
     echo "         UFW is active with its ufw-user-* chains."
 fi
 
+stage_install() {
+    local src="$1" dest="$2" mode="$3"
+    install -o root -g root -m "$mode" "$src" "$dest.new"
+}
+
+publish_install() {
+    mv -f "$1.new" "$1"
+}
+
 # Install atomically: no partial script for the dispatcher to execute. The
 # library is replaced before the dispatcher so a new dispatcher always finds
 # its matching sibling library.
-install -o root -g root -m 644 "$LIB_SOURCE" "$LIB_TARGET.new"
-install -o root -g root -m 755 "$SOURCE" "$TARGET.new"
-mv -f "$LIB_TARGET.new" "$LIB_TARGET"
-mv -f "$TARGET.new" "$TARGET"
+stage_install "$LIBRARY" "$LIB_TARGET" 644
+stage_install "$SOURCE" "$TARGET" 755
+publish_install "$LIB_TARGET"
+publish_install "$TARGET"
 echo "Installed $TARGET"
 
 # Reconcile immediately: this adds rules if a hotspot is already active and

@@ -8,14 +8,14 @@ if [ "${EUID:-$(id -u)}" -ne 0 ]; then
     exit 1
 fi
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
-LIB_SOURCE="$HERE/hotspot-firewall-common.sh"
-if [ ! -r "$LIB_SOURCE" ]; then
-    echo "ERROR: shared library is missing or unreadable: $LIB_SOURCE" >&2
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+LIBRARY="$SCRIPT_DIR/hotspot-firewall-common.sh"
+if [ ! -r "$LIBRARY" ]; then
+    echo "ERROR: shared library is missing or unreadable: $LIBRARY" >&2
     exit 1
 fi
 # shellcheck source=hotspot-firewall-common.sh
-. "$LIB_SOURCE"
+. "$LIBRARY"
 
 TARGET="/etc/NetworkManager/dispatcher.d/90-hotspot-firewall"
 LIB_TARGET="/etc/NetworkManager/dispatcher.d/hotspot-firewall-common.sh"

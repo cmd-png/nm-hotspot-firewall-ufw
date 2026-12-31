@@ -93,6 +93,18 @@ has() { grep -Fq -- "$1" "$IPT_LOG"; }
 not_has() { ! grep -Fq -- "$1" "$IPT_LOG"; }
 logged() { grep -Fq -- "$1" "$LOGGER_LOG"; }
 not_logged() { ! grep -Fq -- "$1" "$LOGGER_LOG"; }
+reset_logs() {
+    : >"$IPT_LOG"
+    : >"$LOGGER_LOG"
+}
+copy_dispatcher() {
+    local dest="$1"
+    mkdir -p "$dest"
+    cp "$SCRIPT" "$dest/90-hotspot-firewall"
+    if [ "${2:-0}" = 1 ]; then
+        cp "$BASE/hotspot-firewall-common.sh" "$dest/"
+    fi
+}
 
 # 1. Hotspot up: five inserts, upstream chosen, state written.
 : >"$IPT_LOG"
@@ -234,10 +246,8 @@ unset UFW_CHAINS
 check "library: failed chain probe is silent, other chains still listed" test "$rc" -eq 0 -a "$got" = '-A POSTROUTING -m comment --comment nm-hotspot-fw -j MASQUERADE'
 
 # 12. Missing sibling library: fail before touching iptables or logs.
-mkdir -p "$TMP/missing-lib"
-cp "$SCRIPT" "$TMP/missing-lib/90-hotspot-firewall"
-: >"$IPT_LOG"
-: >"$LOGGER_LOG"
+copy_dispatcher "$TMP/missing-lib"
+reset_logs
 missing_err="$TMP/missing-lib.stderr"
 : >"$missing_err"
 rc=0
@@ -249,9 +259,9 @@ check "missing library: no logger calls" test ! -s "$LOGGER_LOG"
 
 # 13. Installed layout: load the sibling library from the dispatcher directory,
 # independent of the caller's current working directory.
-mkdir -p "$TMP/installed" "$TMP/elsewhere"
-cp "$SCRIPT" "$BASE/hotspot-firewall-common.sh" "$TMP/installed/"
-: >"$IPT_LOG"
+copy_dispatcher "$TMP/installed" 1
+mkdir -p "$TMP/elsewhere"
+reset_logs
 (cd "$TMP/elsewhere" && "$TMP/installed/90-hotspot-firewall" wlan0 up)
 check "installed layout: rules installed from other cwd" has '-I ufw-user-input 1 -i wlan0 -p udp --dport 67'
 

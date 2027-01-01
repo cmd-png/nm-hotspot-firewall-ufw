@@ -154,6 +154,8 @@ It also executes `install.sh` and `uninstall.sh` against temporary directories u
 
 Normal installs and uninstalls do not need either variable.
 
+Created by deepseek v4.1 flash 1214
+
 ### License
 
 MIT. See [LICENSE](LICENSE).
@@ -309,6 +311,8 @@ sudo ./uninstall.sh
 - `NM_HOTSPOT_STATE_DIR`：重定位状态目录。
 
 正常安装和卸载不需要设置这两个变量。
+
+项目由deepseek v4.1 flash 1214完成
 
 ### 许可证
 
